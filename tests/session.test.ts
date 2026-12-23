@@ -469,6 +469,74 @@ describe("SpatialSession", () => {
     );
   });
 
+  it("keeps a reconnected client when its previous connection drops late", async () => {
+    const network = new InMemoryNetwork();
+    const host = new SpatialSession({
+      deviceId: "host-device",
+      deviceName: "Host",
+      roomId: "room-1",
+      transport: new InMemoryTransport(network, "host", "host-peer"),
+    });
+    const oldTransport = new InMemoryTransport(network, "client", "client-peer-old");
+    const previous = new SpatialSession({
+      deviceId: "client-device",
+      deviceName: "Client",
+      transport: oldTransport,
+    });
+    const current = new SpatialSession({
+      deviceId: "client-device",
+      deviceName: "Client",
+      transport: new InMemoryTransport(network, "client", "client-peer-new"),
+    });
+
+    await host.start();
+    await previous.start();
+    await previous.connect("host-peer");
+    await current.start();
+    await current.connect("host-peer");
+    await oldTransport.stop();
+
+    current.setCalibration(calibration);
+    current.publishLocalPose({ pose: poseAt(1, 2, 3), trackingState: "normal" });
+    expect(host.snapshot().peers).toHaveLength(1);
+    expect(host.snapshot().peers[0]?.latestPose?.pose.position).toMatchObject({ x: 1, y: 2, z: 3 });
+  });
+
+  it("keeps the host when the client's previous connection to it drops late", async () => {
+    const network = new InMemoryNetwork();
+    const oldTransport = new InMemoryTransport(network, "host", "host-peer-old");
+    const createHost = (transport: InMemoryTransport) =>
+      new SpatialSession({
+        deviceId: "host-device",
+        deviceName: "Host",
+        roomId: "room-1",
+        transport,
+      });
+    const previous = createHost(oldTransport);
+    const current = createHost(new InMemoryTransport(network, "host", "host-peer-new"));
+    const client = new SpatialSession({
+      deviceId: "client-device",
+      deviceName: "Client",
+      transport: new InMemoryTransport(network, "client", "client-peer"),
+    });
+
+    await previous.start();
+    await current.start();
+    await client.start();
+    await client.connect("host-peer-old");
+    await client.connect("host-peer-new");
+    await oldTransport.stop();
+
+    current.setCalibration(calibration);
+    current.publishLocalPose({ pose: poseAt(4, 5, 6), trackingState: "normal" });
+    expect(client.snapshot().peers.map((peer) => peer.deviceId)).toEqual(["host-device"]);
+    expect(client.snapshot().peers[0]?.latestPose?.pose.position).toMatchObject({
+      x: 4,
+      y: 5,
+      z: 6,
+    });
+  });
+
   it("surfaces a failed hello handshake", async () => {
     const network = new InMemoryNetwork();
     const host = new SpatialSession({

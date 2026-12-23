@@ -70,6 +70,8 @@ export class SpatialSession {
   private readonly discoveredPeers = new Map<string, DiscoveredPeer>();
   private readonly transportPeers = new Map<string, TransportPeer>();
   private readonly transportPeerToDeviceId = new Map<string, string>();
+  /** The connection each device was last announced on; reconnects get a new transport peer id. */
+  private readonly deviceIdToTransportPeer = new Map<string, string>();
   private readonly peers = new Map<string, SpatialPeer>();
   private readonly listeners = new Set<(snapshot: SpatialSessionSnapshot) => void>();
   private readonly transportUnsubscribers: Unsubscribe[] = [];
@@ -129,6 +131,7 @@ export class SpatialSession {
     this.discoveredPeers.clear();
     this.transportPeers.clear();
     this.transportPeerToDeviceId.clear();
+    this.deviceIdToTransportPeer.clear();
     this.peers.clear();
     this.rejectPendingClockProbes(new Error("Spatial session stopped."));
     this.hostPeerId = undefined;
@@ -309,7 +312,7 @@ export class SpatialSession {
     }
 
     if (message.type === "peer-left") {
-      this.peers.delete(message.deviceId);
+      this.removePeer(message.deviceId);
       this.emit();
       return;
     }
@@ -360,10 +363,12 @@ export class SpatialSession {
           role: "client",
           ...(this.roomId === undefined ? {} : { roomId: this.roomId }),
         };
-        void this.transport.send(peerId, serializeMessage(existingHello));
+        // A failed send means the peer is going away; its disconnect event does the cleanup.
+        void this.transport.send(peerId, serializeMessage(existingHello)).catch(() => undefined);
       }
     }
 
+    this.deviceIdToTransportPeer.set(message.deviceId, peerId);
     const existingPeer = this.peers.get(message.deviceId);
     this.peers.set(message.deviceId, {
       deviceId: message.deviceId,
@@ -497,9 +502,13 @@ export class SpatialSession {
         this.rejectPendingClockProbes(new Error("Clock host disconnected."));
         this.sessionClock = undefined;
       }
-      this.peers.clear();
-    } else if (deviceId) {
-      this.peers.delete(deviceId);
+      for (const [announcedDeviceId, announcingPeerId] of [...this.deviceIdToTransportPeer]) {
+        if (announcingPeerId === peerId) {
+          this.removePeer(announcedDeviceId);
+        }
+      }
+    } else if (deviceId && this.deviceIdToTransportPeer.get(deviceId) === peerId) {
+      this.removePeer(deviceId);
       const message: SpatialWireMessage = {
         version: PROTOCOL_VERSION,
         type: "peer-left",
@@ -509,6 +518,11 @@ export class SpatialSession {
     }
 
     this.emit();
+  }
+
+  private removePeer(deviceId: string): void {
+    this.peers.delete(deviceId);
+    this.deviceIdToTransportPeer.delete(deviceId);
   }
 
   private rejectPendingClockProbes(error: Error): void {
