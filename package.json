@@ -53,7 +53,7 @@
   },
   "devDependencies": {
     "@types/react": "19.3.4",
-    "oxfmt": "0.83.0",
+    "oxfmt": "0.84.0",
     "react": "19.3.1",
     "react-native": "0.89.1",
     "typescript": "7.1.2",
