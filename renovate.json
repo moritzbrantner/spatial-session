@@ -7,6 +7,11 @@
       "description": "munim-xr 0.5.0 was published without lib/index.d.ts; skip that release only.",
       "matchPackageNames": ["munim-xr"],
       "allowedVersions": "!/^0\\.5\\.0$/"
+    },
+    {
+      "description": "Each Expo SDK supports exactly one React and React Native version. Move them together with `bunx expo install --fix` in example/, never on their own.",
+      "matchPackageNames": ["react", "react-native"],
+      "enabled": false
     }
   ]
 }
