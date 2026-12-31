@@ -17,3 +17,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install
       - run: bun run verify
+      - name: Type-check and bundle the example
+        working-directory: example
+        run: |
+          bun install
+          bun run typecheck
+          bun run bundle

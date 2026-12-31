@@ -26,8 +26,13 @@ function androidNearbyPermissions(): AndroidPermission[] {
     addIfDefined(permissions, PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN);
     addIfDefined(permissions, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
     addIfDefined(permissions, PermissionsAndroid.PERMISSIONS.BLUETOOTH_ADVERTISE);
-  } else {
+  }
+
+  // Discovery needs precise location up to Android 12L. Android 12 ignores a request for precise
+  // location that does not also ask for approximate location.
+  if (sdk <= 32) {
     addIfDefined(permissions, PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
+    addIfDefined(permissions, PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION);
   }
 
   if (sdk >= 33) {

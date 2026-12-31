@@ -58,11 +58,13 @@ export const SpatialXrView = forwardRef<SpatialXrViewHandle, SpatialXrViewProps>
   ) {
     const xrRef = useRef<XRViewRef | null>(null);
     const originRef = useRef<Vector3 | undefined>(undefined);
+    const trackingRef = useRef<XRTrackingState>("unavailable");
 
     const hybridRef = useMemo(() => callback((ref: XRViewRef) => (xrRef.current = ref)), []);
     const frameHandler = useMemo(
       () =>
         callback((frame: XRFrame) => {
+          trackingRef.current = frame.trackingState;
           session.publishLocalPose({
             pose: {
               position: { ...frame.cameraPose.position },
@@ -114,9 +116,11 @@ export const SpatialXrView = forwardRef<SpatialXrViewHandle, SpatialXrViewProps>
           await xrRef.current.start();
         },
         pause() {
+          trackingRef.current = "unavailable";
           xrRef.current?.pause();
         },
         async reset() {
+          trackingRef.current = "unavailable";
           originRef.current = undefined;
           session.clearCalibration();
           if (xrRef.current) {
@@ -124,7 +128,7 @@ export const SpatialXrView = forwardRef<SpatialXrViewHandle, SpatialXrViewProps>
           }
         },
         async captureOrigin() {
-          const point = await hitCenter(xrRef.current);
+          const point = await hitCenter(xrRef.current, trackingRef.current);
           originRef.current = point;
           return point;
         },
@@ -133,7 +137,7 @@ export const SpatialXrView = forwardRef<SpatialXrViewHandle, SpatialXrViewProps>
           if (!origin) {
             throw new Error("Capture the room origin first.");
           }
-          const forward = await hitCenter(xrRef.current);
+          const forward = await hitCenter(xrRef.current, trackingRef.current);
           const calibration = createRoomCalibration(origin, forward);
           session.setCalibration(calibration);
           return calibration;
@@ -162,9 +166,15 @@ export const SpatialXrView = forwardRef<SpatialXrViewHandle, SpatialXrViewProps>
   },
 );
 
-async function hitCenter(xrRef: XRViewRef | null): Promise<Vector3> {
+async function hitCenter(xrRef: XRViewRef | null, tracking: XRTrackingState): Promise<Vector3> {
   if (!xrRef) {
     throw new Error("XR view is not ready yet.");
+  }
+
+  if (tracking !== "normal") {
+    throw new Error(
+      "AR is not tracking yet. Move the phone slowly over a well-lit surface with visible texture.",
+    );
   }
 
   const hits = await xrRef.hitTest(0.5, 0.5);

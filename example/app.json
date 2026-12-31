@@ -4,7 +4,6 @@
     "slug": "spatial-session-mvp",
     "version": "0.0.1",
     "orientation": "portrait",
-    "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "dev.moritzbrantner.spatialsession.mvp"
     },
