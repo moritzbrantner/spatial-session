@@ -13,11 +13,15 @@
   },
   "dependencies": {
     "expo": "^58.0.0",
-    "expo-nearby-connections": "^1.1.1",
+    "expo-nearby-connections": "1.1.1",
     "munim-xr": "^0.6.0",
     "react": "19.3.0",
     "react-native": "0.88.2",
     "react-native-nitro-modules": ">=0.36.5 <1",
+    "react-native-safe-area-context": "~5.11.1",
     "spatial-session": "file:.."
+  },
+  "patchedDependencies": {
+    "expo-nearby-connections@1.1.1": "patches/expo-nearby-connections@1.1.1.patch"
   }
 }

@@ -16,6 +16,7 @@ import {
   stopDiscovery,
   type BasePeer,
 } from "expo-nearby-connections";
+import { toNearbyError } from "./nearbyError.js";
 import type { SpatialSessionRole, SpatialTransport, TransportPeer, Unsubscribe } from "../types.js";
 
 type ExpoNearbyTransportOptions = {
@@ -71,7 +72,7 @@ export class ExpoNearbyTransport implements SpatialTransport {
         return;
       }
       this.detachNativeListeners();
-      throw error;
+      throw toNearbyError(error);
     }
   }
 
@@ -90,7 +91,11 @@ export class ExpoNearbyTransport implements SpatialTransport {
     if (this.role !== "client") {
       throw new Error("Only a discovery client can request a nearby connection.");
     }
-    await requestConnection(peerId);
+    try {
+      await requestConnection(peerId);
+    } catch (error) {
+      throw toNearbyError(error);
+    }
   }
 
   async send(peerId: string, message: string): Promise<void> {

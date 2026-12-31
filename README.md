@@ -62,6 +62,22 @@ bunx expo run:android
 bunx expo run:ios
 ```
 
+### Android: patch `expo-nearby-connections`
+
+Versions 1.1.0 and 1.1.1 were published without `android/fix-prefab.gradle`, so every Android build fails ([upstream issue](https://github.com/puguhsudarma/expo-nearby-connections/issues/14)). Until a fixed release exists, copy [the patch from the example](example/patches/expo-nearby-connections@1.1.1.patch) into your app and register it:
+
+```json
+{
+  "patchedDependencies": {
+    "expo-nearby-connections@1.1.1": "patches/expo-nearby-connections@1.1.1.patch"
+  }
+}
+```
+
+### Android permissions
+
+Call `requestNearbyPermissions()` before `session.start()`. Up to Android 12L, joining a room also needs **precise** location. Keep Bluetooth turned on: hosting fails without it.
+
 ## Basic API
 
 Create one host and one or more clients:
@@ -117,7 +133,7 @@ For the MVP this explicit calibration is preferable to pretending independent AR
 
 ## Example
 
-`example/` contains an Expo SDK 55 development-build app. Run it on at least two physical phones. Select one as **Host**, the others as **Client**, connect them, start tracking, and perform the same two-point calibration on each phone. The overlay then shows live room-space coordinates for every participant.
+`example/` contains an Expo SDK 58 development-build app. Run `bun install && bun run build` in the repository root first, then `bun install` and `bun run android` in `example/`. React and React Native stay on the versions that SDK supports: update them with `bunx expo install --fix`. Run it on at least two physical phones. Select one as **Host**, the others as **Client**, connect them, start tracking, and perform the same two-point calibration on each phone. The overlay then shows live room-space coordinates for every participant.
 
 ## Current limitations
 

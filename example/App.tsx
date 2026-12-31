@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Button, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import {
   SpatialSession,
   type SpatialSessionRole,
   type SpatialSessionSnapshot,
+  type TrackingState,
 } from "spatial-session";
 import {
   ExpoNearbyTransport,
@@ -13,6 +15,14 @@ import {
 } from "spatial-session/expo";
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <RoleScreen />
+    </SafeAreaProvider>
+  );
+}
+
+function RoleScreen() {
   const [role, setRole] = useState<SpatialSessionRole | undefined>();
   const [deviceName, setDeviceName] = useState("Phone");
 
@@ -54,6 +64,7 @@ function SessionScreen({ deviceName, role }: { deviceName: string; role: Spatial
   const xrRef = useRef<SpatialXrViewHandle>(null);
   const [snapshot, setSnapshot] = useState<SpatialSessionSnapshot>(() => session.snapshot());
   const [message, setMessage] = useState("Starting nearby session…");
+  const [tracking, setTracking] = useState<TrackingState | undefined>();
 
   useEffect(() => session.subscribe(setSnapshot), [session]);
 
@@ -62,7 +73,9 @@ function SessionScreen({ deviceName, role }: { deviceName: string; role: Spatial
     void (async () => {
       try {
         if (!(await requestNearbyPermissions())) {
-          throw new Error("Nearby permissions were denied.");
+          throw new Error(
+            "Nearby permissions were denied. Up to Android 12, joining also needs precise location.",
+          );
         }
         await session.start();
         if (active) {
@@ -92,53 +105,56 @@ function SessionScreen({ deviceName, role }: { deviceName: string; role: Spatial
 
   return (
     <View style={styles.sessionScreen}>
-      <SpatialXrView ref={xrRef} session={session} style={StyleSheet.absoluteFill} />
+      <SpatialXrView
+        ref={xrRef}
+        onError={setMessage}
+        onTrackingStateChange={setTracking}
+        session={session}
+        style={StyleSheet.absoluteFill}
+      />
       <View pointerEvents="none" style={styles.crosshair}>
         <View style={styles.crosshairHorizontal} />
         <View style={styles.crosshairVertical} />
       </View>
 
-      <SafeAreaView style={styles.overlay}>
-        <ScrollView contentContainerStyle={styles.panel}>
-          <Text style={styles.title}>{role === "host" ? "Host" : "Client"}</Text>
-          <Text style={styles.mono}>room: {snapshot.roomId ?? "waiting"}</Text>
+      <SafeAreaView pointerEvents="box-none" style={styles.overlay}>
+        <View style={styles.panel}>
+          <Text style={styles.heading}>
+            {role === "host" ? "Host" : "Client"} · {snapshot.roomId ?? "no room yet"}
+          </Text>
           <Text style={styles.copy}>{message}</Text>
+          {tracking ? <Text style={styles.copy}>{TRACKING_HINTS[tracking]}</Text> : null}
+        </View>
 
+        <ScrollView contentContainerStyle={styles.panel} style={styles.controls}>
           {role === "client" && snapshot.discoveredPeers.length > 0 ? (
             <View style={styles.section}>
               <Text style={styles.heading}>Nearby hosts</Text>
               {snapshot.discoveredPeers.map((peer) => (
-                <View key={peer.peerId} style={styles.peerRow}>
-                  <Text style={styles.copy}>{peer.name}</Text>
-                  <Button
-                    onPress={() =>
-                      run(() => session.connect(peer.peerId), `Connecting to ${peer.name}`)
-                    }
-                    title="Connect"
-                  />
-                </View>
+                <Button
+                  key={peer.peerId}
+                  onPress={() =>
+                    run(() => session.connect(peer.peerId), `Connecting to ${peer.name}`)
+                  }
+                  title={`Connect to ${peer.name}`}
+                />
               ))}
             </View>
           ) : null}
 
           <View style={styles.section}>
-            <Text style={styles.heading}>Tracking & calibration</Text>
             <Text style={styles.copy}>
-              All phones must capture the same physical origin, then the same second point defining
-              room +X.
+              Aim the crosshair at the same two physical points on every phone, at least 20 cm
+              apart.
             </Text>
-            <View style={styles.buttonGap}>
-              <Button
-                onPress={() => run(() => xrRef.current!.start(), "AR tracking started")}
-                title="1. Start tracking"
-              />
-            </View>
-            <View style={styles.buttonGap}>
-              <Button
-                onPress={() => run(() => xrRef.current!.captureOrigin(), "Origin captured")}
-                title="2. Capture origin"
-              />
-            </View>
+            <Button
+              onPress={() => run(() => xrRef.current!.start(), "Camera started")}
+              title="1. Start tracking"
+            />
+            <Button
+              onPress={() => run(() => xrRef.current!.captureOrigin(), "Origin captured")}
+              title="2. Capture origin"
+            />
             <Button
               onPress={() => run(() => xrRef.current!.captureForward(), "Room frame calibrated")}
               title="3. Capture +X point"
@@ -146,7 +162,6 @@ function SessionScreen({ deviceName, role }: { deviceName: string; role: Spatial
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.heading}>Devices</Text>
             <PoseRow label={`${deviceName} (this phone)`} snapshot={snapshot.latestLocalPose} />
             {snapshot.peers.map((peer) => (
               <PoseRow key={peer.deviceId} label={peer.deviceName} snapshot={peer.latestPose} />
@@ -157,6 +172,12 @@ function SessionScreen({ deviceName, role }: { deviceName: string; role: Spatial
     </View>
   );
 }
+
+const TRACKING_HINTS: Record<TrackingState, string> = {
+  unavailable: "Tracking: off",
+  limited: "Tracking: searching. Move the phone slowly over a textured, well-lit surface.",
+  normal: "Tracking: good",
+};
 
 function PoseRow({
   label,
@@ -181,6 +202,7 @@ function PoseRow({
 const styles = StyleSheet.create({
   roleScreen: {
     flex: 1,
+    backgroundColor: "black",
     justifyContent: "center",
     padding: 24,
     gap: 16,
@@ -191,11 +213,16 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
+    justifyContent: "space-between",
+    gap: 12,
+    padding: 12,
+  },
+  controls: {
+    flexGrow: 0,
+    maxHeight: "44%",
   },
   panel: {
-    margin: 12,
-    marginTop: 40,
-    padding: 16,
+    padding: 14,
     borderRadius: 16,
     backgroundColor: "rgba(0, 0, 0, 0.72)",
     gap: 10,
@@ -227,13 +254,9 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 8,
-    marginTop: 12,
   },
   buttonGap: {
     marginBottom: 8,
-  },
-  peerRow: {
-    gap: 6,
   },
   poseRow: {
     paddingVertical: 6,
